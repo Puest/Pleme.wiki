@@ -347,6 +347,107 @@ class BoardFragment : Fragment() {
 </details>
 
 <details>
+<summary>AddPhotoActivity.kt</summary>
+
+```
+class CommentActivity : AppCompatActivity() {
+    var contentUid : String? = null
+    var destinationUid : String? = null
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_comment)
+        contentUid = intent.getStringExtra("contentUid")
+        destinationUid = intent.getStringExtra("destinationUid")
+
+        val comment_recyclerview : RecyclerView = findViewById(R.id.comment_recyclerview)
+        comment_recyclerview.adapter = CommentRecyclerviewAdapter()
+        comment_recyclerview.layoutManager = LinearLayoutManager(this)
+
+        val comment_btn_send : Button = findViewById(R.id.comment_btn_send)
+        val comment_edit_message : EditText = findViewById(R.id.comment_edit_message)
+
+
+        comment_btn_send?.setOnClickListener{
+            var comment = ContentDTO.Comment()
+            comment.userId = FirebaseAuth.getInstance().currentUser?.email
+            comment.uid = FirebaseAuth.getInstance().currentUser?.uid
+            comment.comment = comment_edit_message.text.toString()
+            comment.timestamp = System.currentTimeMillis()
+
+            FirebaseFirestore.getInstance().collection("images").document(contentUid!!).collection("comments").document().set(comment)
+            commentAlarm(destinationUid!!, comment_edit_message.text.toString())
+            comment_edit_message.setText("")
+        }
+    }
+
+    fun commentAlarm(destinationUid : String, message: String){
+        var alarmDTO = AlarmDTO()
+        alarmDTO.destinationUid = destinationUid
+        alarmDTO.userId = FirebaseAuth.getInstance().currentUser?.email
+        alarmDTO.kind = 1
+        alarmDTO.uid = FirebaseAuth.getInstance().currentUser?.uid
+        alarmDTO.timestamp = System.currentTimeMillis()
+        alarmDTO.message = message
+        FirebaseFirestore.getInstance().collection("alarms").document().set(alarmDTO)
+
+        var msg = FirebaseAuth.getInstance()?.currentUser?.email + getString(R.string.alarm_comment) + " of " + message
+        FcmPush.instance.sendMessage(destinationUid, "Pleme", msg)
+    }
+
+    inner class CommentRecyclerviewAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        var comments : ArrayList<ContentDTO.Comment> = arrayListOf()
+
+        //게시글 순서(Timestamp 순)
+        init{
+            FirebaseFirestore.getInstance()
+                .collection("images")
+                .document(contentUid!!)
+                .collection("comments")
+                .orderBy("timestamp")
+                .addSnapshotListener { querySnapshot, firebaseFirestoreException ->
+                    comments.clear()
+                    if(querySnapshot == null) return@addSnapshotListener
+
+                    for(snapshot in querySnapshot.documents!!){
+                        comments.add(snapshot.toObject(ContentDTO.Comment::class.java)!!)
+                    }
+                    notifyDataSetChanged()
+                }
+        }
+
+        //RecycleView 메모리 절약(CustomViewHolder 사용)
+        override fun onCreateViewHolder(p0: ViewGroup, p1: Int): RecyclerView.ViewHolder {
+            var view = LayoutInflater.from(p0.context).inflate(R.layout.item_comment,p0,false)
+            return CustomViewHolder(view)
+        }
+        private inner class CustomViewHolder(view: View): RecyclerView.ViewHolder(view)
+
+        //DB 개수
+        override fun getItemCount(): Int {
+            return comments.size
+        }
+
+        override fun onBindViewHolder(p0: RecyclerView.ViewHolder, p1: Int) {
+            var view = p0.itemView
+            view.findViewById<TextView>(R.id.commentviewitem_textview_comment).text = comments[p1].comment
+            view.findViewById<TextView>(R.id.commentviewitem_textview_profile).text = comments[p1].userId
+
+            FirebaseFirestore.getInstance()
+                .collection("profileImages")
+                .document(comments[p1].uid!!)
+                .get()
+                .addOnCompleteListener { task ->
+                    if(task.isSuccessful){
+                        var url = task.result!!["image"]
+                        Glide.with(p0.itemView.context).load(url).apply(RequestOptions().circleCrop()).into(view.findViewById<ImageView>(R.id.commentviewitem_imageview_profile))
+                    }
+                }
+        }
+    }
+}
+```
+</details>
+<details>
 <summary>item_detail.xml</summary>
 
 ```
@@ -418,6 +519,76 @@ class BoardFragment : Fragment() {
         android:layout_marginRight="8dp"
         android:text="Explain content" />
 </LinearLayout>
+```
+</details>
+
+<details>
+<summary>activity_comment.xml</summary>
+
+```
+<RelativeLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:context=".navigation.CommentActivity">
+    <androidx.appcompat.widget.Toolbar
+        android:id="@+id/my_toolbar"
+        android:background="#AFD9FE"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true">
+        <RelativeLayout
+            android:id="@+id/constraintLayout"
+            android:layout_width="match_parent"
+            android:layout_height="80dp">
+
+            <ImageView
+                android:id="@+id/icon_1"
+                android:layout_width="78dp"
+                android:layout_height="match_parent"
+                android:src="@drawable/pic" />
+
+            <ImageView
+                android:id="@+id/icon_2"
+                android:layout_width="128dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="70dp"
+                android:src="@drawable/leme" />
+        </RelativeLayout>
+    </androidx.appcompat.widget.Toolbar>
+    <LinearLayout
+        android:orientation="horizontal"
+        android:id="@+id/toolbar_division"
+        android:layout_below="@+id/my_toolbar"
+        android:background="@color/colorDivision"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"></LinearLayout>
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/comment_recyclerview"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="30dp"
+        android:layout_below="@+id/toolbar_division"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"></androidx.recyclerview.widget.RecyclerView>
+    <Button
+        android:id="@+id/comment_btn_send"
+        android:layout_alignParentRight="true"
+        android:layout_below="@+id/comment_recyclerview"
+        android:layout_margin="10dp"
+        android:text="@string/send"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"/>
+    <EditText
+        android:id="@+id/comment_edit_message"
+        android:layout_toLeftOf="@+id/comment_btn_send"
+        android:layout_below="@+id/comment_recyclerview"
+        android:layout_margin="10dp"
+        android:enabled="true"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"/>
+</RelativeLayout>
 ```
 </details>
 
