@@ -347,11 +347,193 @@ class UserFragment : Fragment() {
 
 ### 📘 Code
 <details>
-<summary>MainActivity.kt</summary>
+<summary>AlarmFragment.kt</summary>
 
 ```
+class AlarmFragment : Fragment() {
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View? {
+        var view = LayoutInflater.from(activity).inflate(R.layout.fragment_alarm, container, false)
+        view.findViewById<RecyclerView>(R.id.alarmfragment_recyclerview).adapter =
+            AlarmRecyclerviewAdapter()
+        view.findViewById<RecyclerView>(R.id.alarmfragment_recyclerview).layoutManager =
+            LinearLayoutManager(activity)
+        return view
+    }
+
+    inner class AlarmRecyclerviewAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        var alarmDTOList: ArrayList<AlarmDTO> = arrayListOf()
+
+        init {
+            val uid = FirebaseAuth.getInstance().currentUser?.uid
+
+            FirebaseFirestore.getInstance().collection("alarms").whereEqualTo("destinationUid", uid)
+                .addSnapshotListener { querySnapshot, firebaseFirestoreException ->
+                    alarmDTOList.clear()
+                    if (querySnapshot == null) return@addSnapshotListener
+
+                    for (snapshot in querySnapshot.documents) {
+                        alarmDTOList.add(snapshot.toObject(AlarmDTO::class.java)!!)
+                    }
+                    notifyDataSetChanged()
+                }
+        }
+
+        override fun onCreateViewHolder(p0: ViewGroup, p1: Int): RecyclerView.ViewHolder {
+            var view = LayoutInflater.from(p0.context).inflate(R.layout.item_comment, p0, false)
+            return CustomViewHolder(view)
+        }
+
+        inner class CustomViewHolder(view: View) : RecyclerView.ViewHolder(view)
+
+        override fun getItemCount(): Int {
+            return alarmDTOList.size
+        }
+
+        override fun onBindViewHolder(p0: RecyclerView.ViewHolder, p1: Int) {
+            var view = p0.itemView
+
+            FirebaseFirestore.getInstance().collection("profileImages")
+                .document(alarmDTOList[p1].uid!!).get().addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val url = task.result!!["image"]
+                    Glide.with(view.context).load(url).apply(RequestOptions().circleCrop())
+                        .into(view.findViewById(R.id.commentviewitem_imageview_profile))
+                }
+            }
+
+            when (alarmDTOList[p1].kind) {
+                0 -> {
+                    var str_0 = alarmDTOList[p1].userId + " " + getString(R.string.alarm_favorite)
+                    view.findViewById<TextView>(R.id.commentviewitem_textview_profile).text = str_0
+                }
+
+                1 -> {
+                    var str_0 =
+                        alarmDTOList[p1].userId + " 님이 \"" + alarmDTOList[p1].message + getString(R.string.alarm_comment)
+                    view.findViewById<TextView>(R.id.commentviewitem_textview_profile).text = str_0
+                }
+
+                2 -> {
+                    var str_0 = alarmDTOList[p1].userId + " " + getString(R.string.alarm_follow)
+                    view.findViewById<TextView>(R.id.commentviewitem_textview_profile).text = str_0
+                }
+
+                3 -> {
+                    var str_0 = alarmDTOList[p1].userId + " " + getString(R.string.alarm_poke)
+                    view.findViewById<TextView>(R.id.commentviewitem_textview_profile).text = str_0
+                }
+            }
+            view.findViewById<TextView>(R.id.commentviewitem_textview_comment).visibility =
+                View.INVISIBLE
+        }
+    }
+}
+```
+</details>
+<details>
+<summary>item_comment.xml</summary>
 
 ```
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:layout_width="match_parent"
+    android:layout_height="55dp">
+    <ImageView
+        android:id="@+id/commentviewitem_imageview_profile"
+        android:layout_margin="7.5dp"
+        android:layout_width="35dp"
+        android:layout_height="35dp"/>
+    <TextView
+        android:id="@+id/commentviewitem_textview_profile"
+        android:layout_margin="7.5dp"
+        android:textStyle="bold"
+        android:text="UserID"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"/>
+
+    <TextView
+        android:id="@+id/commentviewitem_textview_comment"
+        android:layout_margin="7.5dp"
+        android:text="Message"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"/>
+</LinearLayout>
+```
+</details>
+<details>
+<summary>model</summary>
+<details>
+<summary>AlarmDTO.kt</summary>
+
+```
+data class AlarmDTO (
+    var destinationUid : String? = null,
+    var userId : String? = null,
+    var uid : String? = null,
+    //0 : like alarm
+    //1 : comment alarm
+    //2 : follow alarm
+    //3 : poke alarm
+    var kind : Int? = null,
+    var message : String? = null,
+    var timestamp : Long? = null,
+    var poke : Int? = null
+)
+```
+</details>
+<details>
+<summary>ContentDTO.kt</summary>
+
+```
+//설명, 이미지주소, UID, UserID, 컨텐츠 업로드 시간, 좋아요(중복 O),댓글 관리 class
+data class ContentDTO (var explain : String? = null,                            // 컨텐츠 설명 관리
+                       var imageUrl : String? = null,                           // 이미지 주소 관리
+                       var uid : String? = null,                                // 어느 유저(UID) 관리
+                       var userId : String? = null,                             // 이미지 관리
+                       var timestamp : Long? = null,                            // 컨텐츠 업로드 시간 관리
+                       var favoriteCount : Int? = 0,
+                       var pokeCount : Int? = 0,
+                       var pokerCount : Int? = 0,
+                       var favorites : MutableMap<String,Boolean> = HashMap()){        // 좋아요(중복) 방지 - 유저 확인
+    //댓글 관리 -(유저(UID), 이메일, 댓글, 댓글 시간)
+    data class Comment(var uid : String? = null,
+                       var userId : String? = null,
+                       var comment: String? = null,
+                       var timestamp : Long? = null)
+}
+```
+</details>
+<details>
+<summary>FollowDTO.kt</summary>
+
+```
+data class FollowDTO(
+    var followerCount : Int = 0,
+    var followers : MutableMap<String,Boolean> = HashMap(),
+
+    var followingCount : Int = 0,
+    var followings : MutableMap<String,Boolean> = HashMap()
+)
+```
+</details>
+<details>
+<summary>PokeDTO.kt</summary>
+
+```
+//설명, 이미지주소, UID, UserID, 컨텐츠 업로드 시간, 좋아요(중복 O),댓글 관리 class
+data class PokeDTO (var destinationUid : String? = null,
+                    var uid : String? = null,
+                    var userId : String? = null,
+                    var pokeCount : Int? = 0,
+                    var pokerCount : Int? = 0,
+                    var poke : Map<String,Boolean> = HashMap())
+```
+</details>
 </details>
 
 ### 📕 Image
